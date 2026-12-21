@@ -41,14 +41,15 @@ def anaf_item(cui=14399840, name="DANTE INTERNATIONAL SA", status="INREGISTRAT d
     }
 
 
-def bilant_body(year=2024, cui=14399840, revenue=8992961799, employees=3191, equity=2390301600):
+def bilant_body(year=2024, cui=14399840, revenue=8992961799, employees=3191, equity=2390301600,
+                net_profit=0, net_loss=191463916):
     labels = [
         ("I7", 2316131718, "DATORII"),
         ("I10", equity, "CAPITALURI - TOTAL, din care:"),
         ("I13", revenue, "Cifra de afaceri neta"),
         ("I14", 9068506360, "VENITURI TOTALE"),
-        ("I18", 0, "Profit net"),
-        ("I19", 191463916, "Pierdere neta"),
+        ("I18", net_profit, "Profit net"),
+        ("I19", net_loss, "Pierdere neta"),
         ("I20", employees, "Numar mediu de salariati"),
         ("I1", 2770685187, "ACTIVE IMOBILIZATE - TOTAL "),
         ("I5", 291756487, "Casa şi conturi la bănci"),

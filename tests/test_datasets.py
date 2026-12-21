@@ -156,3 +156,11 @@ def test_remote_import_is_limited_to_official_host(store):
             return await datasets.sync_resource(client, store, "r", "onrc", "2026-10-01")
     with pytest.raises(ValueError, match="data.gov.ro only"):
         asyncio.run(go())
+
+
+def test_legal_form_words_do_not_widen_or_make_a_search(tmp_path, store):
+    path = write_csv(tmp_path, "onrc.csv", [["name", "cui"], ["Good Trade SRL", "14399840"], ["Other SRL", "18547290"]])
+    datasets.import_file(store, path, "onrc", "https://data.gov.ro/onrc.csv", "2026-10-19")
+    assert datasets.search(store, "good trade s.r.l.")["total"] == 1
+    with pytest.raises(ValueError, match="legal form"):
+        datasets.search(store, "SRL")

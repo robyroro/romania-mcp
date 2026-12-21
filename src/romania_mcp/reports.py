@@ -5,7 +5,7 @@ import io
 import json
 from datetime import date, datetime, timedelta, timezone
 
-from . import anaf, datasets, just
+from . import anaf, datasets, just, signals
 from .evidence import collect, now
 
 
@@ -74,40 +74,33 @@ async def company_report(client, cui, years=5, refresh=False, store=None):
         sources["courts"] = {"source": "Portal Just", "url": just.URL, "status": "not_checked",
                               "checked_at": now(), "error": "Company identity could not be established"}
     coverage = "complete" if all(s["status"] == "available" for s in sources.values()) else "partial"
-    findings = []
-    if company:
-        for message in company.get("warnings", []):
-            findings.append({"code": "company_status", "source": "company", "message": message,
-                             "certainty": "reported_by_source"})
-    elif company_source["status"] == "available":
-        findings.append({"code": "not_found", "source": "company", "message": "ANAF did not find this CUI",
-                         "certainty": "reported_by_source"})
     analysis = metrics(financials)
-    if analysis:
-        latest = analysis[0]
-        if latest.get("equity") is not None and latest["equity"] < 0:
-            findings.append({"code": "negative_equity", "source": f"financials_{latest['year']}",
-                             "message": f"Capitaluri proprii negative în {latest['year']}", "certainty": "reported_by_source"})
-        if latest.get("revenue_change_percent") is not None and latest["revenue_change_percent"] <= -30:
-            findings.append({"code": "revenue_drop", "source": f"financials_{latest['year']}",
-                             "message": f"Cifra de afaceri a scăzut cu {abs(latest['revenue_change_percent'])}% față de anul anterior",
-                             "certainty": "calculated"})
-    if courts and courts.get("insolvency_as_debtor"):
-        findings.append({"code": "possible_insolvency", "source": "courts", "certainty": "candidate",
-                         "message": "Dosare de insolvență cu o parte având aceeași denumire; verifică identitatea firmei"})
-    assessment = "attention" if findings else "incomplete" if coverage != "complete" else "no_flags"
+    registry = datasets.registry(store, cui) if store is not None else None
+    contracts = datasets.procurement(store, cui) if store is not None else None
+    findings = []
+    if company is None and company_source["status"] == "available":
+        findings.append({"code": "not_found", "severity": "high", "source": "company",
+                         "message": "ANAF did not find this CUI", "certainty": "reported_by_source"})
+    findings += signals.assess(company, analysis, financials, courts, registry, contracts)
+    serious = [f for f in findings if f["severity"] in ("high", "medium")]
+    assessment = "attention" if serious else "incomplete" if coverage != "complete" else "no_flags"
     summary = {"attention": "Sunt informații care merită verificate înainte de o decizie.",
                "incomplete": "Verificarea este incompletă. Unele date lipsesc sau nu au putut fi consultate.",
                "no_flags": "Nu au apărut semnale în verificările efectuate. Asta nu garantează o colaborare fără probleme."}[assessment]
+    if assessment == "no_flags" and findings:
+        summary = "Există doar semnale informative, utile ca context. Asta nu garantează o colaborare fără probleme."
     result = {"cui": cui, "checked_at": now(), "company": company, "financials": financials,
               "financial_analysis": analysis, "court_cases": courts, "coverage": coverage,
               "assessment": assessment, "summary": summary, "findings": findings,
+              "signal_counts": {level: sum(f["severity"] == level for f in findings) for level in ("high", "medium", "info")},
               "missing_sources": [k for k, s in sources.items() if s["status"] != "available"],
               "sources": {k: {n: v for n, v in s.items() if n != "data"} for k, s in sources.items()},
               "note": "Bilanțurile se referă la anii indicați, nu la situația financiară de azi. "
                       "Un an fără bilanț disponibil nu este același lucru cu o eroare de acces la sursă."}
     if store is not None:
-        result["public_contracts"] = datasets.procurement(store, cui)
+        result["public_contracts"] = contracts
+        result["registry"] = registry
+    result["note"] += " Semnalele sunt motive de verificare, nu un scor de credit."
     return result
 
 
@@ -158,6 +151,16 @@ def changes(before, after):
                 difference(f"court_cases.{case['number']}.{case['court']}.{field}", old.get(field) if old else None, case.get(field))
     else:
         skipped.append("courts")
+    left_registry, right_registry = before.get("registry") or {}, after.get("registry") or {}
+    if left_registry.get("status") == right_registry.get("status") == "available" \
+            and left_registry.get("statuses") is not None and right_registry.get("statuses") is not None:
+        old_codes = {s["code"]: s["label"] for s in left_registry["statuses"]}
+        new_codes = {s["code"]: s["label"] for s in right_registry["statuses"]}
+        for code in sorted(set(old_codes) | set(new_codes)):
+            difference(f"registry.statuses.{code}", old_codes.get(code), new_codes.get(code))
+        difference("registry.legal_form", left_registry.get("legal_form"), right_registry.get("legal_form"))
+    elif left_registry or right_registry:
+        skipped.append("registry")
     return {"cui": after["cui"], "changed": bool(changed), "changes": changed,
             "not_comparable": skipped, "coverage": after["coverage"],
             "note": "Changes are between saved observations, not a complete history from the registries."}
