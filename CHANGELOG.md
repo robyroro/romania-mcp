@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Prebuilt ONRC index: `romania-mcp-data index pull` or the `dataset_index_pull` tool downloads the monthly snapshot, checks its SHA-256 and loads it in one transaction. A scheduled workflow builds it from data.gov.ro and publishes it as a release. Natural persons (PF, PFA, II, IF, AF) and legal representatives are left out; deregistered companies keep only their record and `radiată`.
 - `index build` makes the same index locally. Authorized CAEN activities are a separate part, loaded with `--with-caen`.
