@@ -59,6 +59,12 @@ class Store:
                 create table if not exists status_codes (
                     dataset_id text not null, code text not null, label text not null,
                     primary key(dataset_id, code)) without rowid;
+                create table if not exists eu_projects (
+                    dataset_id text not null, project_id text not null, beneficiary_cui integer not null,
+                    beneficiary text, beneficiaries integer not null, title text, programme text, fund text,
+                    period text, start_on text, end_on text, eligible_total text, eu_budget text, currency text,
+                    primary key(dataset_id, project_id, beneficiary_cui)) without rowid;
+                create index if not exists eu_beneficiary on eu_projects(beneficiary_cui);
             """)
             # Columns added after 0.2.0. Older databases keep their rows; new imports fill the columns.
             existing = {r["name"] for r in db.execute("pragma table_info(companies)")}

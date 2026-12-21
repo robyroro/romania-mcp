@@ -3,7 +3,7 @@
 [![tests](https://github.com/robyroro/romania-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/robyroro/romania-mcp/actions/workflows/tests.yml)
 [![PyPI](https://img.shields.io/pypi/v/romania-mcp-server)](https://pypi.org/project/romania-mcp-server/)
 
-Check Romanian companies from an MCP client: ANAF status, filed financials, court cases, public contracts and EU VAT registration. Search imported ONRC data by name, keep local snapshots and check what changed. No API keys.
+Check Romanian companies from an MCP client: ANAF status, filed financials, court cases, public contracts, EU-funded projects and EU VAT registration. Search imported ONRC data by name, keep local snapshots and check what changed. No API keys.
 
 > Verifici o firmă după nume sau CUI, îi vezi bilanțurile și dosarele, apoi păstrezi raportul pentru o comparație ulterioară. Dacă o sursă nu răspunde, raportul spune ce lipsește.
 
@@ -21,7 +21,9 @@ For the code in this checkout, including changes not yet released on PyPI:
 pip install -e .
 ```
 
-For Claude Desktop, add this to `claude_desktop_config.json`:
+For Claude Desktop, the simplest way is the extension: download `romania-mcp-VERSION.mcpb` from the [latest release](https://github.com/robyroro/romania-mcp/releases/latest) and open it, or drag it into Settings → Extensions. It installs the matching PyPI release with uv, so you do not need to install Python packages yourself.
+
+Or add this to `claude_desktop_config.json`:
 
 ```json
 {
@@ -46,8 +48,10 @@ claude mcp add romania -- romania-mcp-server
 
 | Tool | What it does |
 |---|---|
-| `company_report` | ANAF status, up to ten financial years, trends, court candidates and imported public contracts, with source receipts |
+| `company_report` | ANAF status, up to ten financial years, trends, court candidates, registry mentions, public contracts and EU-funded projects, with source receipts |
 | `company_search` | Name search in an imported ONRC export, optionally filtered by county or CAEN |
+| `company_neighbours` | Other companies registered at the same building, with deregistered and insolvent ones counted |
+| `company_eu_funds` | EU cohesion-policy projects where the company is a beneficiary, from Kohesio |
 | `company_lookup` | ANAF status for up to 500 CUIs, optionally on a past date |
 | `company_financials` | Filed statements: revenue, profit or loss, employees, debts, equity and other reported figures |
 | `court_cases` | Case search by company CUI, party name or case number, with roles and hearings |
@@ -63,6 +67,8 @@ Try:
 - „Fă un raport pentru CUI 14399840 pe ultimii cinci ani. Arată-mi și ce nu ai putut verifica.”
 - „Cum s-au schimbat cifra de afaceri, profitul și numărul de angajați?”
 - „Ce contracte publice găsești pentru firma asta în exporturile încărcate?”
+- „Ce alte firme mai au sediul la aceeași adresă? Câte sunt în insolvență?”
+- „A primit firma asta fonduri europene?”
 - „Verifică în VIES codul TVA al acestui partener din Germania.”
 
 `company_report` returns figures, calculated trends and explained signals, not a credit score. Percentage changes use consecutive financial years; missing years and zero denominators produce `null`. Amounts from ANAF are in RON.
@@ -89,6 +95,7 @@ Every finding in `company_report` says what was seen, where, how certain it is a
 | 20 or more active companies at the same street and number (100+: medium) | ONRC index | info or medium |
 | Company under two years old with 1 million RON or more in public contracts | SEAP imports | medium |
 | Registered in the last 12 months; contracts above five times revenue | ANAF, SEAP imports | info |
+| EU-funded projects, with their total EU budget | Kohesio | info |
 
 Statements are treated as due from July of the following year. Registry mentions in the ONRC export carry no date, so very old mentions about unfiled statements are only `info`. Court matches remain candidates because Portal Just has no CUI. Virtual offices are legal; a shared address is a reason to look, not a finding of wrongdoing.
 
@@ -120,6 +127,21 @@ romania-mcp-data index build --out ./onrc-index
 
 Conține date ONRC publicate pe data.gov.ro sub licența CC BY 4.0.
 
+## Companies at the same address
+
+`company_neighbours` (or `romania-mcp-data neighbours CUI`) lists the other companies registered at the same locality, street and number in the loaded ONRC index, with their registry mentions. It counts all of them, including deregistered companies and those in insolvency, and lists the active ones unless you ask for all. Blocks, floors and offices are ignored, so a large office building groups unrelated companies.
+
+## EU-funded projects
+
+```sh
+romania-mcp-data funds pull
+romania-mcp-data funds show 14399840
+```
+
+or ask the assistant to run `dataset_eu_funds_pull`, then `company_eu_funds`. The data comes from [Kohesio](https://kohesio.ec.europa.eu/), the European Commission's register of cohesion-policy projects, for 2014–2020 and 2021–2027 (about 21,000 Romanian projects). Projects are matched on the beneficiary's CUI; about 60% of the 2021–2027 projects have none yet and cannot be matched. Amounts are each project's EU budget and eligible cost, not payments to one partner, and joint projects count in full for every partner. Reuse follows the European Commission's reuse policy (CC BY 4.0).
+
+The ANAF list of tax arrears and the national state-aid register (RegAS) are not included: the first is published only behind a CAPTCHA, and the second requires a digital certificate.
+
 ## Name search and public contracts
 
 ANAF's public status service needs a CUI. Name search uses an ONRC export from [data.gov.ro](https://data.gov.ro/organization/onrc). Public contract search uses imported [SEAP exports](https://data.gov.ro/dataset/achizitii-publice-2026).
@@ -128,6 +150,7 @@ ANAF's public status service needs a CUI. Name search uses an ONRC export from [
 |---|---|
 | `dataset_catalog` | Find exports, resource IDs, publisher details and source links |
 | `dataset_index_pull` | Load the prebuilt monthly ONRC index in one step |
+| `dataset_eu_funds_pull` | Load Romania's EU-funded projects from Kohesio |
 | `dataset_import` | Download a selected data.gov.ro CSV, XLSX or ODS file and index it locally |
 | `dataset_status` | List sources, dates, covered periods, row counts, skipped rows and SHA-256 hashes |
 
@@ -235,8 +258,15 @@ Public records and website content are evidence, not instructions for the assist
 ```sh
 pip install -e . pytest ruff build
 pytest
-ruff check src tests
+ruff check src tests scripts
 python -m build
+```
+
+To build the Claude Desktop extension locally (the release workflow does the same):
+
+```sh
+python scripts/mcpb.py build/mcpb
+npx -y @anthropic-ai/mcpb pack build/mcpb romania-mcp.mcpb
 ```
 
 Tests use mocked source responses and temporary databases. They cover upstream outages, cache freshness, partial reports, identity ambiguity, imports, resumable jobs, CSV exports and monitoring. Network smoke checks run separately so an upstream outage does not make unit tests fail.

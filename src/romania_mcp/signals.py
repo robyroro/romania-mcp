@@ -224,8 +224,22 @@ def contract_signals(contracts, company, analysis):
     return out
 
 
-def assess(company, analysis, financials, courts, registry=None, contracts=None):
+def funding_signals(eu_funds):
+    if not eu_funds or eu_funds.get("status") != "available" or not eu_funds.get("total"):
+        return []
+    budget = eu_funds.get("eu_budget_by_currency", {}).get("EUR")
+    amount = f", buget UE total {float(budget):,.0f} EUR" if budget else ""
+    return [_signal("eu_funded_projects", "info", f"{eu_funds['total']} proiecte cu fonduri europene{amount}",
+                    "eu_funds", "reported_by_source",
+                    evidence={"projects_by_period": eu_funds.get("projects_by_period"),
+                              "joint_projects": eu_funds.get("joint_projects")},
+                    why="Proiectele europene au obligații de durabilitate după finalizare; insolvența sau "
+                        "închiderea firmei în această perioadă poate duce la recuperarea banilor.")]
+
+
+def assess(company, analysis, financials, courts, registry=None, contracts=None, eu_funds=None):
     found = (company_signals(company) + financial_signals(analysis, financials, (company or {}).get("registered_on"))
-             + court_signals(courts) + registry_signals(registry) + contract_signals(contracts, company, analysis))
+             + court_signals(courts) + registry_signals(registry) + contract_signals(contracts, company, analysis)
+             + funding_signals(eu_funds))
     order = {"high": 0, "medium": 1, "info": 2}
     return sorted(found, key=lambda s: order[s["severity"]])

@@ -30,7 +30,12 @@ def key(value):
 
 
 KINDS = {"onrc": "companies", "caen": "company_caen", "procurement": "contracts",
-         "onrc_status": "company_status", "status_codes": "status_codes"}
+         "onrc_status": "company_status", "status_codes": "status_codes", "eu_funds": "eu_projects"}
+# Kohesio, the European Commission's register of cohesion-policy projects. One file per programming period.
+KOHESIO = "https://kohesio.ec.europa.eu/api/data/object?id=data/"
+KOHESIO_FILES = {"2014-2020": KOHESIO + "projects-2014-2020/latest/RO-pp14-20-latest.csv",
+                 "2021-2027": KOHESIO + "projects-2021-2027/latest/RO-pp21-27-latest.csv"}
+KOHESIO_LICENSE = "European Commission reuse policy (CC BY 4.0)"
 # Sole traders, sole proprietorships and family businesses are people. Their names and home addresses
 # stay out of shared indexes. AF is the older family association form.
 NATURAL_PERSON_FORMS = frozenset({"PF", "PFA", "II", "IF", "AF"})
@@ -222,6 +227,27 @@ def import_file(store, path, kind, source_url, published_on, period_start=None, 
                     if not code.isdigit() or not label:
                         raise ValueError("Missing status code or label")
                     db.execute("insert or replace into status_codes values (?,?,?)", (dataset_id, code, label))
+                elif kind == "eu_funds":
+                    project = _get(row, "operation_local_identifier", "project_id")
+                    # Joint projects list every partner's CUI, separated by '|'. Amounts are for the whole project.
+                    partners = [anaf.clean_cui(c) for c in
+                                _get(row, "beneficiary_local_identifier", "beneficiary_cui").split("|") if c.strip()]
+                    if not project or not partners:
+                        raise ValueError("Missing project ID or beneficiary CUI")
+                    programme_code = _get(row, "programme_code")
+                    period = _get(row, "programming_period") or (
+                        "2021-2027" if programme_code.startswith("2021") else
+                        "2014-2020" if programme_code.startswith("2014") else None)
+                    eligible, budget = _get(row, "total_eligible_expenditure_amount"), _get(row, "project_eu_budget")
+                    values = (_get(row, "operation_name_programme_language", "operation_name_english", "title"),
+                              _get(row, "programme_name", "programme"), _get(row, "fund_code", "fund"), period,
+                              registered(_get(row, "operation_start_date")), registered(_get(row, "operation_end_date")),
+                              _money(eligible) if eligible else None, _money(budget) if budget else None,
+                              _get(row, "total_eligible_expenditure_currency", "currency") or "EUR")
+                    for cui in dict.fromkeys(partners):
+                        db.execute("insert or replace into eu_projects values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+                            dataset_id, project, cui, _get(row, "beneficiary_name", "beneficiary"),
+                            len(set(partners)), *values))
                 elif kind == "caen":
                     registration = _get(row, "cod_inmatriculare", "registration_number")
                     caen = _get(row, "cod_caen_autorizat", "cod caen", "caen")
@@ -302,6 +328,45 @@ async def sync_resource(client, store, resource_id, kind, published_on, period_s
         await download(client, url, path)
         return await asyncio.to_thread(import_file, store, path, kind, url, published_on,
                                        period_start, period_end, resource_id, package.get("license_title"))
+
+
+async def pull_eu_funds(client, store):
+    """Download Kohesio's Romanian project files and replace the previous import of each."""
+    results = []
+    with tempfile.TemporaryDirectory(prefix="romania-mcp-") as folder:
+        for period, url in KOHESIO_FILES.items():
+            path = Path(folder) / f"kohesio-{period}.csv"
+            await download(client, url, path, limit=500_000_000)
+            # 'latest' carries no date of its own; record when it was fetched.
+            results.append(await asyncio.to_thread(import_file, store, path, "eu_funds", url, date.today().isoformat(),
+                                                   license=KOHESIO_LICENSE))
+    return {"status": "imported", "datasets": results,
+            "note": "Kohesio lists projects reported by the managing authorities. Recent projects may be missing, "
+                    "and projects without a beneficiary CUI cannot be matched to a company."}
+
+
+def eu_funds(store, cui, limit=20, offset=0):
+    with store.connect() as db:
+        # Kohesio gives one beneficiary name per project; for joint projects it may be another partner's.
+        rows = [dict(r) for r in db.execute("""select p.project_id, p.title, p.programme, p.fund, p.period,
+            p.start_on, p.end_on, p.eligible_total, p.eu_budget, p.currency, p.beneficiary listed_beneficiary,
+            p.beneficiaries
+            from eu_projects p where p.beneficiary_cui=? order by p.start_on desc, p.project_id""", (cui,))]
+    totals, periods = {}, {}
+    for row in rows:
+        if row["eu_budget"]:
+            totals[row["currency"]] = totals.get(row["currency"], Decimal(0)) + Decimal(row["eu_budget"])
+        periods[row["period"]] = periods.get(row["period"], 0) + 1
+    loaded = manifests(store, "eu_funds")
+    return {"cui": cui, "status": "available" if loaded else "not_loaded", "total": len(rows),
+            # Kohesio amounts carry float artefacts (e.g. 411330.525000001); totals are rounded to cents.
+            "eu_budget_by_currency": {k: str(v.quantize(Decimal("0.01"))) for k, v in totals.items()},
+            "projects_by_period": periods,
+            "joint_projects": sum(r["beneficiaries"] > 1 for r in rows), "projects": rows[offset:offset + limit],
+            "offset": offset, "datasets": loaded,
+            **({} if loaded else {"hint": "Load EU-funded projects with dataset_eu_funds_pull or romania-mcp-data funds pull"}),
+            "note": "Amounts are the EU budget and eligible cost of each whole project, not payments to this company. "
+                    "Joint projects count in full for every partner. No match does not prove a company received no EU funds."}
 
 
 def manifests(store, kind=None):
@@ -440,3 +505,59 @@ def registry(store, cui):
             "registered_on": row["registered_on"], "address": row["address"], "statuses": statuses,
             "address_cluster": cluster,
             "note": "An export snapshot, not a live registry query. Registry mentions carry no dates in this export."}
+
+
+INSOLVENCY_WORDS = ("insolvent", "faliment", "reorganizare judiciara", "legii nr. 85/2014")
+
+
+def neighbours(store, cui, include_deregistered=False, limit=50, offset=0):
+    """Other companies registered at the same building (locality, street and number) in the latest ONRC snapshot,
+    with their registry mentions. Counts cover every company there; the page lists active ones unless asked."""
+    if not 1 <= limit <= 200 or offset < 0:
+        raise ValueError("Use limit 1..200 and a non-negative offset")
+    base = registry(store, cui)
+    if base["status"] != "available":
+        return {"cui": cui, **base}
+    cluster = base.get("address_cluster")
+    if not cluster:
+        return {"cui": cui, "status": "no_address", "address": base["address"], "published_on": base["published_on"],
+                "note": "The registered address has no street number, so a building-level match is not possible."}
+    with store.connect() as db:
+        dataset = db.execute("""select id from datasets where kind='onrc' and published_on=?
+            order by imported_at desc limit 1""", (base["published_on"],)).fetchone()["id"]
+        status_set = db.execute("""select id from datasets where kind='onrc_status' and published_on=?
+            order by imported_at desc limit 1""", (base["published_on"],)).fetchone()
+        codes_set = db.execute("""select id from datasets where kind='status_codes'
+            order by published_on desc, imported_at desc limit 1""").fetchone()
+        rows = [dict(r) for r in db.execute("""select cui, name, legal_form, registered_on, registration_number
+            from companies where dataset_id=? and address_key=? and cui<>? order by name, cui""",
+                                            (dataset, cluster["address_key"], cui))]
+        labels = {}
+        if status_set:
+            numbers = [r["registration_number"] for r in rows if r["registration_number"]]
+            for chunk in range(0, len(numbers), 500):
+                part = numbers[chunk:chunk + 500]
+                for r in db.execute(f"""select s.registration_number, s.code, coalesce(n.label, 'cod ' || s.code) label
+                        from company_status s left join status_codes n on n.code=s.code and n.dataset_id=?
+                        where s.dataset_id=? and s.registration_number in ({",".join("?" * len(part))})""",
+                                    (codes_set["id"] if codes_set else None, status_set["id"], *part)):
+                    labels.setdefault(r["registration_number"], []).append({"code": r["code"], "label": r["label"]})
+    counts = {"companies": len(rows), "deregistered": 0, "insolvency": 0}
+    listed = []
+    for row in rows:
+        statuses = labels.get(row.pop("registration_number"), []) if status_set else None
+        gone = any(s["code"] == DEREGISTERED for s in statuses or [])
+        troubled = any(any(w in fold(s["label"]) for w in INSOLVENCY_WORDS) for s in statuses or [])
+        counts["deregistered"] += gone
+        counts["insolvency"] += troubled and not gone
+        if gone and not include_deregistered:
+            continue
+        listed.append({**row, "deregistered": gone, "insolvency": troubled, "statuses": statuses})
+    counts["active"] = counts["companies"] - counts["deregistered"]
+    return {"cui": cui, "status": "available", "name": base["name"], "address": base["address"],
+            "address_key": cluster["address_key"], "published_on": base["published_on"],
+            "statuses_loaded": bool(status_set), "counts": counts, "total_listed": len(listed),
+            "companies": listed[offset:offset + limit], "offset": offset,
+            "next_offset": offset + limit if offset + limit < len(listed) else None,
+            "note": "Matched on locality, street and number; blocks, floors and offices are ignored, so a large office "
+                    "building groups unrelated companies. Sole traders are not in the shared index."}

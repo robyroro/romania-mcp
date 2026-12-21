@@ -77,11 +77,12 @@ async def company_report(client, cui, years=5, refresh=False, store=None):
     analysis = metrics(financials)
     registry = datasets.registry(store, cui) if store is not None else None
     contracts = datasets.procurement(store, cui) if store is not None else None
+    eu_funds = datasets.eu_funds(store, cui) if store is not None else None
     findings = []
     if company is None and company_source["status"] == "available":
         findings.append({"code": "not_found", "severity": "high", "source": "company",
                          "message": "ANAF did not find this CUI", "certainty": "reported_by_source"})
-    findings += signals.assess(company, analysis, financials, courts, registry, contracts)
+    findings += signals.assess(company, analysis, financials, courts, registry, contracts, eu_funds)
     serious = [f for f in findings if f["severity"] in ("high", "medium")]
     assessment = "attention" if serious else "incomplete" if coverage != "complete" else "no_flags"
     summary = {"attention": "Sunt informații care merită verificate înainte de o decizie.",
@@ -100,6 +101,7 @@ async def company_report(client, cui, years=5, refresh=False, store=None):
     if store is not None:
         result["public_contracts"] = contracts
         result["registry"] = registry
+        result["eu_funds"] = eu_funds
     result["note"] += " Semnalele sunt motive de verificare, nu un scor de credit."
     return result
 
@@ -161,6 +163,13 @@ def changes(before, after):
         difference("registry.legal_form", left_registry.get("legal_form"), right_registry.get("legal_form"))
     elif left_registry or right_registry:
         skipped.append("registry")
+    left_funds, right_funds = before.get("eu_funds") or {}, after.get("eu_funds") or {}
+    if left_funds.get("status") == right_funds.get("status") == "available":
+        # Only the first page of projects is saved, so compare counts and totals rather than project lists.
+        for field in ("total", "eu_budget_by_currency"):
+            difference(f"eu_funds.{field}", left_funds.get(field), right_funds.get(field))
+    elif left_funds or right_funds:
+        skipped.append("eu_funds")
     return {"cui": after["cui"], "changed": bool(changed), "changes": changed,
             "not_comparable": skipped, "coverage": after["coverage"],
             "note": "Changes are between saved observations, not a complete history from the registries."}

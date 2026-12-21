@@ -47,6 +47,16 @@ def parser():
     build.add_argument("--out", required=True, help="Folder for the .sqlite3.xz file and manifest.json")
     build.add_argument("--include-natural-persons", action="store_true",
                        help="Keep PF, II and IF records. Do not publish an index built this way.")
+    funds = commands.add_parser("funds", help="EU-funded projects from Kohesio")
+    funds_actions = funds.add_subparsers(dest="action", required=True)
+    funds_actions.add_parser("pull", help="Download Romania's Kohesio project files and load them")
+    show = funds_actions.add_parser("show", help="Projects where a CUI is a beneficiary")
+    show.add_argument("cui")
+    show.add_argument("--limit", type=int, default=20)
+    neighbours = commands.add_parser("neighbours", help="Companies registered at the same building")
+    neighbours.add_argument("cui")
+    neighbours.add_argument("--all", action="store_true", help="Also list deregistered companies")
+    neighbours.add_argument("--limit", type=int, default=50)
     watch = commands.add_parser("watch", help="Add, update or pause a company watch")
     watch.add_argument("cui")
     watch.add_argument("--interval-hours", type=int, default=24)
@@ -93,6 +103,15 @@ async def run(args):
                 result = await index.pull(client, store, args.url, args.force, args.with_caen)
             else:
                 result = await index.build(client, args.out, args.include_natural_persons)
+        elif args.command == "funds":
+            from .anaf import clean_cui
+            if args.action == "pull":
+                result = await datasets.pull_eu_funds(client, store)
+            else:
+                result = datasets.eu_funds(store, clean_cui(args.cui), args.limit)
+        elif args.command == "neighbours":
+            from .anaf import clean_cui
+            result = datasets.neighbours(store, clean_cui(args.cui), args.all, args.limit)
         elif args.command == "watch":
             from .anaf import clean_cui
             result = store.watch(clean_cui(args.cui), args.interval_hours, not args.disable)
