@@ -9,9 +9,13 @@ from uuid import uuid4
 
 from .evidence import now
 
+COMPANY_COLUMNS = ("legal_form", "registered_on", "address_key")
+
 
 class Store:
-    def __init__(self, path=None):
+    def __init__(self, path=None, bulk=False):
+        # bulk: a throwaway build database, written without crash safety for speed.
+        self.bulk = bulk
         self.path = str(path or os.environ.get("ROMANIA_MCP_DATA_PATH") or
                         Path.home() / ".local" / "share" / "romania-mcp" / "data.sqlite3")
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
@@ -40,20 +44,38 @@ class Store:
                 create index if not exists company_registration on companies(registration_number);
                 create table if not exists company_caen (
                     dataset_id text not null, registration_number text not null, caen text not null,
-                    version text, primary key(dataset_id, registration_number, caen, version));
+                    version text not null default '', primary key(dataset_id, registration_number, caen, version))
+                    without rowid;
                 create index if not exists caen_lookup on company_caen(registration_number, caen);
                 create table if not exists contracts (
                     dataset_id text not null, record_id text not null, supplier_cui integer not null,
                     supplier text, buyer text, title text, signed_on text, value text, currency text,
                     primary key(dataset_id, record_id, supplier_cui));
                 create index if not exists contract_supplier on contracts(supplier_cui, signed_on);
+                create table if not exists company_status (
+                    dataset_id text not null, registration_number text not null, code text not null,
+                    primary key(dataset_id, registration_number, code)) without rowid;
+                create index if not exists status_lookup on company_status(registration_number, code);
+                create table if not exists status_codes (
+                    dataset_id text not null, code text not null, label text not null,
+                    primary key(dataset_id, code)) without rowid;
             """)
+            # Columns added after 0.2.0. Older databases keep their rows; new imports fill the columns.
+            existing = {r["name"] for r in db.execute("pragma table_info(companies)")}
+            for column in COMPANY_COLUMNS:
+                if column not in existing:
+                    db.execute(f"alter table companies add column {column} text")
+            db.execute("create index if not exists company_address on companies(address_key)")
 
     @contextmanager
     def connect(self):
         db = sqlite3.connect(self.path, timeout=30)
         db.row_factory = sqlite3.Row
         db.execute("pragma foreign_keys=on")
+        if self.bulk:
+            db.execute("pragma synchronous=off")
+            db.execute("pragma journal_mode=memory")
+            db.execute("pragma cache_size=-200000")
         try:
             with db:
                 yield db

@@ -15,7 +15,8 @@ def handler(request):
         cuis = [r["cui"] for r in json.loads(request.content)]
         return httpx.Response(200, json={"found": [anaf_item(cui=c) for c in cuis], "notFound": []})
     if "bilant" in str(request.url):
-        return httpx.Response(200, json=bilant_body(year=int(request.url.params["an"]), cui=int(request.url.params["cui"])))
+        return httpx.Response(200, json=bilant_body(year=int(request.url.params["an"]), cui=int(request.url.params["cui"]),
+                                                  net_profit=150000000, net_loss=0))
     if "portalquery" in str(request.url):
         return httpx.Response(200, text='<Envelope xmlns="portalquery.just.ro"><CautareDosareResponse><CautareDosareResult/></CautareDosareResponse></Envelope>')
     return httpx.Response(200, text='<p>DANTE INTERNATIONAL SA CUI 14399840</p><a href="https://anpc.ro">ANPC</a>')
@@ -68,9 +69,11 @@ def test_missing_filing_is_different_from_failed_request():
         if "bilant" in str(request.url):
             return httpx.Response(200, json={"an": int(request.url.params["an"]), "cui": 14399840, "i": []})
         return handler(request)
-    result = run_report(empty)
+    result = run_report(empty, years=3)  # covers both due years whatever the month
     assert result["coverage"] == "partial"
-    assert result["assessment"] == "incomplete"
+    # Two due years without a filing is itself a signal, not just missing data.
+    assert result["assessment"] == "attention"
+    assert [f["code"] for f in result["findings"]] == ["no_recent_filing"]
     financial_source = result["sources"][f"financials_{date.today().year - 1}"]
     assert financial_source["status"] == "no_data" and financial_source["error"] is None
     assert result["financials"][0]["filed"] is False

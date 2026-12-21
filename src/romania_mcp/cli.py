@@ -5,7 +5,7 @@ import asyncio
 import json
 import sys
 
-from . import datasets, reports
+from . import datasets, index, reports
 from .common import make_client
 from .storage import Store
 
@@ -30,12 +30,23 @@ def parser():
     for name in ("import", "sync"):
         command = commands.add_parser(name, help="Import a local export" if name == "import" else "Download a data.gov.ro resource")
         command.add_argument("file" if name == "import" else "resource_id")
-        command.add_argument("--kind", choices=("onrc", "caen", "procurement"), required=True)
+        command.add_argument("--kind", choices=tuple(datasets.KINDS), required=True)
         command.add_argument("--published-on", required=True)
         command.add_argument("--period-start")
         command.add_argument("--period-end")
         if name == "import":
             command.add_argument("--source-url", required=True)
+    prebuilt = commands.add_parser("index", help="Pull or build the prebuilt ONRC index")
+    actions = prebuilt.add_subparsers(dest="action", required=True)
+    pull = actions.add_parser("pull", help="Download the latest published index and load it")
+    pull.add_argument("--url", help="manifest.json URL of a mirror; otherwise the GitHub release is used")
+    pull.add_argument("--force", action="store_true", help="Load it even if the same snapshot is present")
+    pull.add_argument("--with-caen", action="store_true",
+                      help="Also load authorized CAEN activities (larger; needed only for search --caen)")
+    build = actions.add_parser("build", help="Build an index from the latest data.gov.ro ONRC snapshot")
+    build.add_argument("--out", required=True, help="Folder for the .sqlite3.xz file and manifest.json")
+    build.add_argument("--include-natural-persons", action="store_true",
+                       help="Keep PF, II and IF records. Do not publish an index built this way.")
     watch = commands.add_parser("watch", help="Add, update or pause a company watch")
     watch.add_argument("cui")
     watch.add_argument("--interval-hours", type=int, default=24)
@@ -77,6 +88,11 @@ async def run(args):
         elif args.command == "sync":
             result = await datasets.sync_resource(client, store, args.resource_id, args.kind,
                                                   args.published_on, args.period_start, args.period_end)
+        elif args.command == "index":
+            if args.action == "pull":
+                result = await index.pull(client, store, args.url, args.force, args.with_caen)
+            else:
+                result = await index.build(client, args.out, args.include_natural_persons)
         elif args.command == "watch":
             from .anaf import clean_cui
             result = store.watch(clean_cui(args.cui), args.interval_hours, not args.disable)

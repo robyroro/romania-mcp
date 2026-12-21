@@ -1,0 +1,45 @@
+name: onrc-index
+
+# ONRC publishes a new snapshot on data.gov.ro early each month. Build the shared index after it appears.
+on:
+  schedule:
+    - cron: "30 6 10 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - run: pip install -e .
+
+      - name: build index from the latest snapshot
+        run: romania-mcp-data --data-path "$RUNNER_TEMP/unused.sqlite3" index build --out dist-index
+
+      - name: publish release unless this snapshot already has one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(python -c "import json; print(json.load(open('dist-index/manifest.json'))['tag'])")
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already published"
+            exit 0
+          fi
+          python - <<'EOF' > notes.md
+          import json
+          m = json.load(open("dist-index/manifest.json"))
+          print(f"Prebuilt ONRC index, snapshot of {m['published_on']}. Load it with `romania-mcp-data index pull`.\n")
+          print(m["attribution"] + "\n")
+          print(f"Natural persons: {m['natural_persons']}.\n")
+          for s in m["sources"]:
+              print(f"- {s['file']}: {s['rows']} rows, {s['skipped']} skipped, sha256 {s['sha256']}, {s['source_url']}")
+          EOF
+          gh release create "$tag" dist-index/* --title "ONRC index ${tag#onrc-index-}" --notes-file notes.md --latest=false

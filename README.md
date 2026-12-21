@@ -65,11 +65,60 @@ Try:
 - „Ce contracte publice găsești pentru firma asta în exporturile încărcate?”
 - „Verifică în VIES codul TVA al acestui partener din Germania.”
 
-`company_report` returns figures and calculated trends, not a credit score. Percentage changes use consecutive financial years; missing years and zero denominators produce `null`. Amounts from ANAF are in RON.
+`company_report` returns figures, calculated trends and explained signals, not a credit score. Percentage changes use consecutive financial years; missing years and zero denominators produce `null`. Amounts from ANAF are in RON.
 
 Each report source has a status, URL, check time, cache flag and, when known, the oldest fetch time of its cached inputs. `available` means the request succeeded, `no_data` means the requested financial filing was not returned, and `unavailable` means the request failed. `not_checked` explains a check that could not be attempted. Missing filings and source failures remain distinct, and both keep coverage partial.
 
 Court records do not contain CUIs. Exact normalized names, legal forms and the registered county help narrow the candidates, but do not establish identity. A company being a creditor or plaintiff is not in itself a problem. Capped searches remain marked incomplete.
+
+## Risk signals
+
+Every finding in `company_report` says what was seen, where, how certain it is and, where useful, why it matters. Severity is `high` (check before a decision), `medium` (worth a look) or `info` (context only). Only `high` and `medium` turn the assessment into `attention`.
+
+| Signal | Source | Severity |
+|---|---|---|
+| Deregistered, suspended, fiscally inactive | ANAF | high |
+| VAT registration cancelled | ANAF | medium |
+| Registry mentions: insolvency, bankruptcy, dissolution, liquidation, seizure, sanctions, not operating at its seat | ONRC index | high |
+| Registry mentions: expired seat, unbalanced capital, expired directors' mandate, mortgage, unfiled statements | ONRC index | medium |
+| Negative equity | Financials | high |
+| Equity below half of share capital, consecutive losses, revenue down 30% or more, employees halved, debts above assets | Financials | medium |
+| No statement filed for either of the two latest due years | Financials | medium |
+| Insolvency cases with the company's exact name as debtor | Portal Just | high, candidate |
+| Ten or more roles as defendant, debtor or respondent | Portal Just | info or medium, candidate |
+| 20 or more active companies at the same street and number (100+: medium) | ONRC index | info or medium |
+| Company under two years old with 1 million RON or more in public contracts | SEAP imports | medium |
+| Registered in the last 12 months; contracts above five times revenue | ANAF, SEAP imports | info |
+
+Statements are treated as due from July of the following year. Registry mentions in the ONRC export carry no date, so very old mentions about unfiled statements are only `info`. Court matches remain candidates because Portal Just has no CUI. Virtual offices are legal; a shared address is a reason to look, not a finding of wrongdoing.
+
+## Prebuilt ONRC index
+
+Name search, registry mentions and shared-address counts use the monthly ONRC snapshot. Load it in one step:
+
+```sh
+romania-mcp-data index pull
+```
+
+or ask the assistant to run `dataset_index_pull`. The index is rebuilt each month from data.gov.ro (OD_FIRME, OD_STARE_FIRMA and the N_STARE_FIRMA nomenclature), published as a GitHub release with its SHA-256, and verified before it replaces older ONRC snapshots on your machine. Imported contracts, snapshots and watches are kept.
+
+For the snapshot of 3 December 2026 the download is about 150 MB (2.75 million companies, 3.1 million registry mentions). Loading takes a few minutes; name searches then take one to two seconds.
+
+Authorized CAEN activities (OD_CAEN_AUTORIZAT, 13 million rows) are a separate part of about 23 MB, needed only to filter `company_search` by CAEN. With it, the local database is about 3 GB:
+
+```sh
+romania-mcp-data index pull --with-caen
+```
+
+The shared index leaves out natural persons registered for business (PF, PFA, II, IF, AF): their records are people's names and home addresses. Legal representatives are not included either. Deregistered companies keep their record and the `radiată` mention, without their old activities and mentions, which keeps the download small. To search those records for a specific purpose, import the raw export yourself (below).
+
+Use a mirror with `--url https://.../manifest.json` or `ROMANIA_MCP_INDEX_URL`. To build the same index locally:
+
+```sh
+romania-mcp-data index build --out ./onrc-index
+```
+
+Conține date ONRC publicate pe data.gov.ro sub licența CC BY 4.0.
 
 ## Name search and public contracts
 
@@ -78,6 +127,7 @@ ANAF's public status service needs a CUI. Name search uses an ONRC export from [
 | Tool | What it does |
 |---|---|
 | `dataset_catalog` | Find exports, resource IDs, publisher details and source links |
+| `dataset_index_pull` | Load the prebuilt monthly ONRC index in one step |
 | `dataset_import` | Download a selected data.gov.ro CSV, XLSX or ODS file and index it locally |
 | `dataset_status` | List sources, dates, covered periods, row counts, skipped rows and SHA-256 hashes |
 
@@ -88,7 +138,7 @@ romania-mcp-data catalog "organization:onrc"
 romania-mcp-data catalog "achizitii publice"
 ```
 
-Import `OD_FIRME.CSV` as `onrc`. Authorized CAEN activities are published separately in `OD_CAEN_AUTORIZAT.CSV`; import that as `caen` for the same snapshot date. They join through `COD_INMATRICULARE`. CAEN versions are retained in the index. Use `caen_version` (or `--caen-version`) to select revision 2 or 3. Filters use the same snapshot date as the company index.
+The prebuilt index above is the quickest way. To import the files yourself, import `OD_FIRME.CSV` as `onrc`. Authorized CAEN activities are published separately in `OD_CAEN_AUTORIZAT.CSV`; import that as `caen` for the same snapshot date. Registry mentions are in `OD_STARE_FIRMA.CSV` (`onrc_status`) and their labels in `N_STARE_FIRMA.CSV` (`status_codes`). They join through `COD_INMATRICULARE`. CAEN versions are retained in the index. Use `caen_version` (or `--caen-version`) to select revision 2 or 3. Filters use the same snapshot date as the company index.
 
 ```sh
 romania-mcp-data sync RESOURCE_ID --kind onrc --published-on 2026-10-19
