@@ -5,7 +5,7 @@ import httpx
 
 from .network import transport
 
-USER_AGENT = "romania-mcp/0.3 (+https://github.com/robyroro/romania-mcp)"
+USER_AGENT = "romania-mcp/0.4 (+https://github.com/robyroro/romania-mcp)"
 
 
 def make_client(timeout=20.0):

@@ -29,7 +29,7 @@ PRESET = 6
 TABLES = ("companies", "company_caen", "company_status", "status_codes")
 # Rebuilt by the receiving store. Shipping them would roughly double the download.
 SECONDARY_INDEXES = ("company_name", "company_registration", "company_address", "caen_lookup", "status_lookup",
-                     "snapshots_cui", "contract_supplier")
+                     "snapshots_cui", "contract_supplier", "eu_beneficiary")
 # File name in the ONRC dataset -> import kind. N_STARE_FIRMA lives in a separate nomenclature dataset.
 FILES = {"od_firme.csv": "onrc", "od_caen_autorizat.csv": "caen", "od_stare_firma.csv": "onrc_status",
          "n_stare_firma.csv": "status_codes"}

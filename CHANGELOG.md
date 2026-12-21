@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- EU-funded projects: `dataset_eu_funds_pull` (or `romania-mcp-data funds pull`) loads Romania's 2014–2020 and 2021–2027 cohesion-policy projects from the European Commission's Kohesio register. `company_eu_funds` lists a company's projects with budgets, and `company_report` adds an `eu_funds` section and an `info` signal. Joint projects are matched for every partner.
+- `company_neighbours` (or `romania-mcp-data neighbours`) lists the other companies registered at the same building, with their registry mentions and counts of deregistered and insolvent ones.
+- Claude Desktop extension: each release attaches a `.mcpb` bundle that installs the matching PyPI version with uv.
+- The server reports its version to MCP clients.
+
 ## 0.3.0
 
 - Prebuilt ONRC index: `romania-mcp-data index pull` or the `dataset_index_pull` tool downloads the monthly snapshot, checks its SHA-256 and loads it in one transaction. A scheduled workflow builds it from data.gov.ro and publishes it as a release. Natural persons (PF, PFA, II, IF, AF) and legal representatives are left out; deregistered companies keep only their record and `radiată`.

@@ -18,6 +18,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e . pytest ruff build
-      - run: ruff check src tests
+      - run: ruff check src tests scripts
       - run: pytest -v
       - run: python -m build

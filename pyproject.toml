@@ -1,6 +1,6 @@
 [project]
 name = "romania-mcp-server"
-version = "0.3.0"
+version = "0.4.0"
 description = "Romanian company reports, ONRC search, financial trends, court checks, public contracts and local monitoring"
 readme = "README.md"
 license = "MIT"

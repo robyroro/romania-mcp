@@ -65,3 +65,37 @@ jobs:
             sleep 20
           done
           exit 1
+
+  # One-click install for Claude Desktop. It installs this exact version from PyPI, so it runs after the upload.
+  extension:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+
+      - name: build the .mcpb bundle
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          python scripts/mcpb.py build/mcpb
+          npx -y @anthropic-ai/mcpb@2 validate build/mcpb/manifest.json
+          npx -y @anthropic-ai/mcpb@2 pack build/mcpb "romania-mcp-$version.mcpb"
+
+      - name: attach it to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # This version's changelog section, up to the next heading.
+          awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "romania-mcp-$version.mcpb" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "romania-mcp-$version.mcpb" --title "romania-mcp $version" \
+              --notes-file notes.md --latest
+          fi
