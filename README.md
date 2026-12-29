@@ -44,6 +44,34 @@ For Claude Code:
 claude mcp add romania -- romania-mcp-server
 ```
 
+### ChatGPT Desktop and Codex
+
+The desktop plugin launches the pinned PyPI server over stdio. It also includes a skill for Romanian company checks, market research and exports. It works in a local session and needs no HTTP listener. Both clients require a working `python` command with the `uv` Python module. Check it in the same environment as your desktop client:
+
+```sh
+python -I -m uv --version
+```
+
+If that command fails, install uv in the Python environment visible to your desktop client (`python -m pip install uv` in a writable environment). A virtual environment must be on the client's PATH. The first run downloads the server and its dependencies. Use this command to prepare the current release before the first chat if startup is slow:
+
+```sh
+python -I -m uv --no-config tool run --from romania-mcp-server==1.0.0 romania-mcp-server --help
+```
+
+**Codex.** Install the repository marketplace and the plugin from a terminal:
+
+```sh
+codex plugin marketplace add robyroro/romania-mcp
+codex plugin add romania-mcp@robyroro
+codex plugin list --marketplace robyroro
+```
+
+**ChatGPT Desktop.** Use the same marketplace in the desktop app. Restart the app, open Plugins, select the România MCP source and install it. Alternatively, download the `romania-mcp-VERSION-desktop.zip` asset from the [latest release](https://github.com/robyroro/romania-mcp/releases/latest) and use **Plugins → Add ZIP file** where your account allows it. Open a new local chat on desktop. The portable ZIP contains the manifest, stdio configuration, icon and skill. It contains no local databases or credentials.
+
+Try “Ce date sunt încărcate local?” or “Verifică firma cu CUI 14399840.” For discovery, load the financial and ONRC indexes below. They use the server's standard local database unless configured otherwise. Avoid registering another server named `romania` in the same client.
+
+This is a repository-distributed plugin. [Desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only) run on the local machine. ChatGPT web and mobile cannot execute its local server. [Account and workspace permissions](https://help.openai.com/en/articles/20001256-plugins-in-chatgpt) apply. The plugin does not create a public endpoint or connect to a hosted account.
+
 ## Market research
 
 Load company filings and ONRC records once, then make local queries. The first download covers two fiscal years. ONRC adds names, counties and registration dates.
@@ -352,6 +380,8 @@ npx -y @anthropic-ai/mcpb pack build/mcpb romania-mcp.mcpb
 ```
 
 Tests use mocked source responses and temporary databases. They cover upstream outages, cache freshness, partial reports, identity ambiguity, imports, resumable jobs, CSV exports and monitoring. Network smoke checks run separately so an upstream outage does not make unit tests fail.
+
+To build the ChatGPT Desktop and Codex ZIP, run `python scripts/desktop_plugin.py --out build`. The repository marketplace uses the Codex compatibility manifest with longer timeouts for the first download and dataset imports. The ZIP uses portable root manifests. For a new release, run `python scripts/desktop_plugin.py --sync` after changing the project version, update the version in the setup example above, and commit both marketplace files before tagging. The publish workflow attaches the ZIP and the Claude Desktop extension to the same GitHub release.
 
 ## License
 

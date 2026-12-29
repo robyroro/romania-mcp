@@ -66,7 +66,7 @@ jobs:
           done
           exit 1
 
-  # One-click install for Claude Desktop. It installs this exact version from PyPI, so it runs after the upload.
+  # Desktop plugins use this exact PyPI version. Attach both assets after the upload.
   extension:
     needs: pypi
     runs-on: ubuntu-latest
@@ -79,14 +79,15 @@ jobs:
           python-version: "3.12"
       - run: pip install -e .
 
-      - name: build the .mcpb bundle
+      - name: build desktop plugins
         run: |
           version="${GITHUB_REF_NAME#v}"
           python scripts/mcpb.py build/mcpb
+          python scripts/desktop_plugin.py --out .
           npx -y @anthropic-ai/mcpb@2 validate build/mcpb/manifest.json
           npx -y @anthropic-ai/mcpb@2 pack build/mcpb "romania-mcp-$version.mcpb"
 
-      - name: attach it to the GitHub release
+      - name: attach desktop plugins to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -94,8 +95,8 @@ jobs:
           # This version's changelog section, up to the next heading.
           awk -v v="## $version" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "romania-mcp-$version.mcpb" --clobber
+            gh release upload "$GITHUB_REF_NAME" "romania-mcp-$version.mcpb" "romania-mcp-$version-desktop.zip" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "romania-mcp-$version.mcpb" --title "romania-mcp $version" \
+            gh release create "$GITHUB_REF_NAME" "romania-mcp-$version.mcpb" "romania-mcp-$version-desktop.zip" --title "romania-mcp $version" \
               --notes-file notes.md --latest
           fi

@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "romania": {
+      "command": "python",
+      "args": [
+        "-I",
+        "-m",
+        "uv",
+        "--no-config",
+        "tool",
+        "run",
+        "--from",
+        "romania-mcp-server==1.0.0",
+        "romania-mcp-server"
+      ],
+      "startup_timeout_sec": 120,
+      "tool_timeout_sec": 1200
+    }
+  }
+}

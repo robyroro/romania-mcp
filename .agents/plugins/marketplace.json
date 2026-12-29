@@ -1,0 +1,20 @@
+{
+  "name": "robyroro",
+  "interface": {
+    "displayName": "România MCP"
+  },
+  "plugins": [
+    {
+      "name": "romania-mcp",
+      "source": {
+        "source": "local",
+        "path": "./plugins/romania-mcp"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
