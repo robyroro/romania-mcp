@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0
+
+- Find and compare companies by reported CAEN, turnover, profit, growth, county, registration date and employee count. Check industry totals, medians, percentiles and possible peers.
+- Load a prebuilt financial index or import official files from the Ministry of Finance. The first archive covers 2024 and 2025.
+- Search new registrations and see company timelines from imports and saved observations.
+- Import SEAP contracts and direct purchases by year or quarter. Search across buyers and suppliers and track changes between snapshots.
+- Save search criteria and check for entrants after refreshing local data. Optional CLI notifications support HTTPS webhooks, Discord and Telegram.
+- Browse a local dashboard and export financial comparisons to PDF or Excel. Streamable HTTP and Docker Compose are optional. Existing stdio commands still work.
+
 ## 0.4.0
 
 - EU-funded projects: `dataset_eu_funds_pull` (or `romania-mcp-data funds pull`) loads Romania's 2014–2020 and 2021–2027 cohesion-policy projects from the European Commission's Kohesio register. `company_eu_funds` lists a company's projects with budgets, and `company_report` adds an `eu_funds` section and an `info` signal. Joint projects are matched for every partner.

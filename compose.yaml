@@ -1,0 +1,12 @@
+services:
+  mcp:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["romania-data:/data"]
+  dashboard:
+    build: .
+    command: ["romania-mcp-data", "dashboard"]
+    ports: ["127.0.0.1:8765:8765"]
+    volumes: ["romania-data:/data"]
+volumes:
+  romania-data:

@@ -1,7 +1,7 @@
 [project]
 name = "romania-mcp-server"
-version = "0.4.0"
-description = "Romanian company reports, ONRC search, financial trends, court checks, public contracts and local monitoring"
+version = "1.0.0"
+description = "Romanian companies and industries, financial comparisons, ONRC, court checks, public contracts and local monitoring"
 readme = "README.md"
 license = "MIT"
 authors = [{ name = "Robert Vind-Gardoș" }]
@@ -13,7 +13,10 @@ classifiers = [
     "Topic :: Office/Business :: Financial :: Accounting",
 ]
 dependencies = [
-    "mcp>=2.0,<3",
+    "mcp>=2.3,<3",
+    "reportlab>=4.2,<5",
+    "uvicorn>=0.30,<1",
+    "starlette>=0.37,<2",
     "httpx>=0.27,<1",
     "httpcore>=1.0,<2",
     "openpyxl>=3.1",
@@ -28,6 +31,9 @@ romania-mcp = "romania_mcp.server:main"
 # so `uvx romania-mcp-server` works without --from
 romania-mcp-server = "romania_mcp.server:main"
 romania-mcp-data = "romania_mcp.cli:main"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/scripts", "/README.md", "/LICENSE", "/CHANGELOG.md", "/server.json", "/Dockerfile", "/compose.yaml", "/.dockerignore"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/romania_mcp"]

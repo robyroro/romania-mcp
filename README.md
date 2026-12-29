@@ -3,9 +3,9 @@
 [![tests](https://github.com/robyroro/romania-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/robyroro/romania-mcp/actions/workflows/tests.yml)
 [![PyPI](https://img.shields.io/pypi/v/romania-mcp-server)](https://pypi.org/project/romania-mcp-server/)
 
-Check Romanian companies from an MCP client: ANAF status, filed financials, court cases, public contracts, EU-funded projects and EU VAT registration. Search imported ONRC data by name, keep local snapshots and check what changed. No API keys.
+Find Romanian companies by activity, location and financial results. Compare a business with its peers and check ANAF status, court cases, public contracts, EU projects and VAT registration. Search local indexes and track changes from an MCP client or the command line. No API keys are needed for public data.
 
-> Verifici o firmă după nume sau CUI, îi vezi bilanțurile și dosarele, apoi păstrezi raportul pentru o comparație ulterioară. Dacă o sursă nu răspunde, raportul spune ce lipsește.
+> Găsești firme după domeniu, județ, cifră de afaceri sau profit. Poți compara rezultatele cu mediana din domeniu, verifica dosarele și exporta datele în Excel sau PDF.
 
 ## Install
 
@@ -43,6 +43,88 @@ For Claude Code:
 ```sh
 claude mcp add romania -- romania-mcp-server
 ```
+
+## Market research
+
+Load company filings and ONRC records once, then make local queries. The first download covers two fiscal years. ONRC adds names, counties and registration dates.
+
+```sh
+romania-mcp-data finance pull
+romania-mcp-data index pull
+romania-mcp-data discover --caen 7311 --county Cluj --min-revenue 1000000 --min-profit 1 --min-growth 20
+romania-mcp-data dashboard
+```
+
+Open [the dashboard](http://127.0.0.1:8765) to filter firms, sort the results, open a company's history and export the current page. It reads the same SQLite database as MCP. No browser scripts or third-party assets are loaded.
+
+In an MCP client, ask for `dataset_financials_pull` and `dataset_index_pull`, then try:
+
+> Găsește firme din Cluj cu CAEN 7311, cel puțin un milion de lei cifră de afaceri, profit pozitiv și creștere de minimum 20%. Compară primele cinci firme și exportă rezultatul în Excel.
+
+| MCP tool | CLI command | Result |
+|---|---|---|
+| `dataset_financials_pull` | `finance pull` | Verified financial index, or original files with `--official` |
+| `company_discover` | `discover` | Filter by fiscal year, CAEN, county, revenue, profit, growth, employees and registration dates |
+| `company_compare` | `compare 14399840 44267906` | Same-year indicators for up to 50 CUIs, listing missing filings separately |
+| `industry_overview` | `industry 7311` | Leaders, totals, medians, counts by county and annual history |
+| `industry_benchmark` | `benchmark 14399840` | Medians and percentile ranks among firms with the same reported CAEN |
+| `company_competitors` | `peers 14399840 --same-county` | Possible peers with the closest turnover, optionally in the same county |
+| `company_new` | `new --since 2026-11-01 --county Cluj` | Companies registered since a date in the latest ONRC snapshot |
+| `company_timeline` | `timeline 14399840` | Events from local imports and the latest saved report |
+| `company_export` | `company-export 14399840 --format pdf` | A new PDF or XLSX file with financial figures, charts and sources, in `exports/` beside the database |
+| `dataset_procurement_pull` | `seap 2026 --quarter 3` | Published SEAP quarterly files |
+| `procurement_search` | `contracts --buyer Cluj --min-value 100000` | Contract search across suppliers and authorities |
+| `watch_search` | `watch-search growth --caen 7311 --min-growth 20` | Save matching CUIs as a baseline |
+| `search_watchlist` | `searches growth` | Last new matches for a named search, or omit the name to list searches |
+
+`company_discover` accepts a `filters` object. Amounts are RON and thresholds are inclusive. For example:
+
+```json
+{"filters":{"caen":"7311","county":"Cluj","min_revenue":1000000,"min_profit":1,"min_growth":20,"sort":"revenue"},"limit":20}
+```
+
+Turnover means net sales. Net result subtracts the reported loss from profit. A missing figure stays missing. Margins require positive turnover. Growth compares consecutive fiscal years with the same reported CAEN and a positive starting value. Codes are compared as supplied, without guessing mappings across CAEN revisions. Check the revision when interpreting changes. Benchmarks include the selected firm and count observed values at or below its value. Comparisons use nominal amounts and show the number of observations. Geographic filters use the latest local ONRC address, even for historical results.
+
+The financial index uses the Romanian Ministry of Finance's [2024](https://data.gov.ro/dataset/situatii_financiare_2024_actualizat) and [2025](https://data.gov.ro/dataset/sitfin2025_act2026) public files for the first release. It covers the shared indicators in WEB_UU_AN, WEB_BL_BS_SL_AN and WEB_IR_AN where available. Special layouts such as banks, insurance and NGOs are outside this index. The firm's reported activity can differ from its authorized ONRC activities. `new --caen` uses the latter and needs `index pull --with-caen`. Use `company_report` for fresh ANAF, court and registry checks.
+
+Data © Ministerul Finanțelor, via data.gov.ro, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The index selects columns, pads CAEN codes and calculates net results. `dataset_status` lists individual source links, dates, counts and file hashes. Each published archive has a SHA-256 in `finance.json`. A separate workflow checks for new data in June, September and December. Run `finance pull` again to update the local copy. Use `finance pull --official --years 2024 2025` for a direct import, or `finance build --out ./market-index` to build an archive from scratch. Existing history and watches survive a refresh.
+
+### SEAP and saved searches
+
+```sh
+romania-mcp-data seap 2026 --kind both
+romania-mcp-data contracts --supplier "Example" --title "servicii" --since 2026-01-01
+romania-mcp-data watch-search growing --caen 7311 --min-revenue 1000000 --min-growth 20
+romania-mcp-data monitor
+romania-mcp-data searches growing
+```
+
+Run the SEAP command periodically with your scheduler. It selects quarterly contracts and, with `--kind direct` or `--kind both`, direct purchases. By default it checks all available quarters of the requested year and skips unchanged files. Use `--quarter 1` through `4` or `--force` when needed. Publication quarter can differ from the signing date. Amount filters default to RON. Large workbooks can take several minutes. Contract totals and a fingerprint of all matched records are compared between company snapshots. New imports and corrections can change them without a new award.
+
+Refresh financial or ONRC data before running the monitor. Saved searches recheck when local indexes change. The first run of `watch-search` saves the baseline, and passing new filters to the same name replaces it. Use `watch-search growing --disable` to pause and `watch-search growing` to resume. Events show the first 100 new CUIs. Use `searches growing --offset 100` for the next page. A changed filter or a new fiscal year can change the population.
+
+### Optional notifications
+
+Only the CLI command `romania-mcp-data monitor --notify` sends event summaries. The MCP monitor returns data locally. Set one or more channels in the process environment:
+
+- `ROMANIA_MCP_WEBHOOK` for a JSON POST to a public HTTPS endpoint
+- `ROMANIA_MCP_DISCORD_WEBHOOK` for a Discord webhook
+- `ROMANIA_MCP_TELEGRAM_TOKEN` and `ROMANIA_MCP_TELEGRAM_CHAT_ID` for Telegram
+
+Keep credentials out of source control. Messages can include search names, CUIs, counts, missing sources and changed sections. Full reports and original values stay local. Event JSON is written to stdout before sending. Save that stream if you need to recover from failed deliveries. Failed deliveries return a nonzero exit and are not retried automatically.
+
+### HTTP and Docker
+
+Standard input/output remains the default. Run `romania-mcp-server --http` for Streamable HTTP at `http://127.0.0.1:8000/mcp`. Use `--port` to change the port. Both HTTP services are intended for a trusted local machine. They have no account login. Keep ports private.
+
+```sh
+docker compose build
+docker compose run --rm mcp romania-mcp-data finance pull
+docker compose run --rm mcp romania-mcp-data index pull
+docker compose up -d
+```
+
+Compose binds both host ports to loopback and keeps data in a named volume. Use `docker compose down` to stop both services. The container listens on its internal network, so avoid attaching untrusted containers. The MCP export path is inside the server environment. Use the dashboard for a browser download. Install DejaVu Sans on minimal Linux systems for Romanian characters in PDFs. The image includes it.
 
 ## Company checks
 
@@ -206,7 +288,7 @@ romania-mcp-data watch 14399840 --interval-hours 24
 romania-mcp-data monitor
 ```
 
-`monitor` performs one pass and writes JSON lines only for changes or a first incomplete check. A successful first check establishes the baseline quietly. Unchanged checks produce no stdout. Run it periodically with Task Scheduler, cron or a service you already use. Adding a watch does not install a scheduler or send messages anywhere.
+`monitor` performs one pass and writes JSON lines only for changes or a first incomplete check. A successful first check establishes the baseline quietly. Unchanged checks produce no stdout. Run it periodically with Task Scheduler, cron or a service you already use. Adding a watch does not install a scheduler. CLI delivery requires the explicit `--notify` flag.
 
 For a process that stays running:
 

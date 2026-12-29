@@ -1,11 +1,12 @@
 """Company reports assembled from source receipts, with changes kept separate from missing data."""
 
+import asyncio
 import csv
 import io
 import json
 from datetime import date, datetime, timedelta, timezone
 
-from . import anaf, datasets, just, signals
+from . import anaf, datasets, just, signals, tracking
 from .evidence import collect, now
 
 
@@ -163,6 +164,13 @@ def changes(before, after):
         difference("registry.legal_form", left_registry.get("legal_form"), right_registry.get("legal_form"))
     elif left_registry or right_registry:
         skipped.append("registry")
+    old_contracts, new_contracts = before.get("public_contracts") or {}, after.get("public_contracts") or {}
+    if old_contracts.get("status") == new_contracts.get("status") == "available":
+        for field in ("total", "value_by_currency", "records_sha256"):
+            if field in old_contracts and field in new_contracts:
+                difference("public_contracts." + field, old_contracts[field], new_contracts[field])
+    elif old_contracts or new_contracts:
+        skipped.append("public_contracts")
     left_funds, right_funds = before.get("eu_funds") or {}, after.get("eu_funds") or {}
     if left_funds.get("status") == right_funds.get("status") == "available":
         # Only the first page of projects is saved, so compare counts and totals rather than project lists.
@@ -242,5 +250,6 @@ async def monitor(client, store, limit=10):
         elif not previous and report["coverage"] != "complete":
             events.append({"type": "incomplete", "cui": watch["cui"], "missing_sources": report["missing_sources"]})
         checked += 1
+    events.extend(await asyncio.to_thread(tracking.monitor_searches, store))
     return {"checked": checked, "events": events,
             "note": "Run this command periodically with your scheduler. Adding a watch does not start a background service."}

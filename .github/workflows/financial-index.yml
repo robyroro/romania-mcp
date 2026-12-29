@@ -1,0 +1,48 @@
+name: financial-index
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 5 22 6,9,12 *"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install .
+      - name: Build from Ministry of Finance files
+        run: romania-mcp-data --data-path "$RUNNER_TEMP/empty.db" finance build --out market-index
+      - name: Check coverage and prepare source credits
+        run: |
+          python - <<'PY' > notes.md
+          import json
+          from pathlib import Path
+          m = json.loads(Path("market-index/finance.json").read_text())
+          assert len(m["years"]) == 2 and m["years"][0] + 1 == m["years"][1]
+          for year in m["years"]:
+              files = [r for r in m["datasets"] if r["period_start"].startswith(str(year))]
+              assert len(files) == 3 and sum(r["row_count"] for r in files) > 500000
+          print("Load the two latest fiscal years with `romania-mcp-data finance pull`.\n")
+          print(m["attribution"] + "\n")
+          for d in m["datasets"]:
+              print(f"- [{d['id']}]({d['source_url']}) · {d['row_count']} rows, {d['skipped']} skipped")
+          PY
+      - name: Publish new index
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(python -c "import json; print(json.load(open('market-index/finance.json'))['tag'])")
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Already published $tag"
+            exit 0
+          fi
+          gh release create "$tag" market-index/finance.json market-index/financials.sqlite3.gz \
+            --target "$GITHUB_SHA" --title "Financial index ${tag#financial-index-}" --notes-file notes.md --latest=false
