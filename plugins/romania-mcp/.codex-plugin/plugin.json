@@ -1,0 +1,44 @@
+{
+  "name": "romania-mcp",
+  "version": "1.0.0",
+  "description": "Research Romanian companies by CUI, compare financial results and find public contracts from local indexes and official sources.",
+  "author": {
+    "name": "Robert Vind-Gardoș",
+    "url": "https://github.com/robyroro"
+  },
+  "homepage": "https://github.com/robyroro/romania-mcp",
+  "repository": "https://github.com/robyroro/romania-mcp",
+  "license": "MIT",
+  "keywords": [
+    "romania",
+    "anaf",
+    "onrc",
+    "caen",
+    "seap",
+    "companies",
+    "financial statements"
+  ],
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "România MCP",
+    "shortDescription": "Verifică firme și compară bilanțuri din România",
+    "longDescription": "Caută firme după CUI, nume, CAEN sau județ. Compară bilanțuri, verifică statutul ANAF, dosarele și achizițiile publice. Salvează rapoarte PDF sau Excel pe calculatorul tău. Necesită Python și uv.",
+    "developerName": "Robert Vind-Gardoș",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Verifică firma cu CUI 14399840 pe ultimii trei ani.",
+      "Ce agenții de publicitate din Cluj au crescut cu cel puțin 20%?",
+      "Compară o firmă cu celelalte din domeniul ei."
+    ],
+    "websiteURL": "https://github.com/robyroro/romania-mcp",
+    "brandColor": "#107B69",
+    "composerIcon": "./assets/icon.png",
+    "logo": "./assets/icon.png"
+  },
+  "mcpServers": "./.mcp.json",
+  "skills": "./skills/"
+}
