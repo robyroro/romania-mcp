@@ -26,6 +26,7 @@ LONG_DESCRIPTION = """Romanian public data for company checks, without API keys:
 court cases from Portal Just, public contracts and EU-funded projects, with explained risk signals.
 - **Find a company by name** in the prebuilt ONRC index (load it once with *Load the prebuilt ONRC index*), \
 and list other companies registered at the same building.
+- **Market research**: discover companies by activity, sales, growth and county. Compare filings, see industry medians and export a PDF or workbook.
 - **Online shop checks**, IBAN and EU VAT (VIES) checks, BNR exchange rates.
 - **Local monitoring**: snapshots, watchlists and supplier lists, stored on this computer.
 

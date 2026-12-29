@@ -149,7 +149,10 @@ def _money(value):
     value = str(value).replace("\xa0", "").replace(" ", "")
     if "," in value:
         value = value.replace(".", "").replace(",", ".")
-    number = Decimal(value)
+    try:
+        number = Decimal(value)
+    except InvalidOperation as exc:
+        raise ValueError("Invalid contract value") from exc
     if not number.is_finite() or number < 0:
         raise ValueError("Invalid contract value")
     return str(number)
@@ -262,11 +265,11 @@ def import_file(store, path, kind, source_url, published_on, period_start=None, 
                                                      "cif ofertant", "supplier_cui"))
                     buyer = _get(row, "autoritate contractanta", "denumire autoritate contractanta", "buyer")
                     title = _get(row, "denumire contract", "denumire achizitie", "denumire cpv", "title")
-                    value = _money(_get(row, "valoare contract (ron)", "valoare cumparare directa", "value"))
+                    value = _money(_get(row, "valoare contract (ron)", "valoare cumparare directa", "valoare achizitie (ron)", "value"))
                     signed = _signed(_get(row, "data contract", "data finalizare", "signed_on"))
                     if not buyer or not title:
                         raise ValueError("Missing buyer or contract title")
-                    identity = [_get(row, "numar anunt atribuire", "id"), _get(row, "numar contract"),
+                    identity = [_get(row, "numar anunt atribuire", "numar achizitie directa", "id"), _get(row, "numar contract"),
                                 _get(row, "numar lot"), str(supplier_cui), buyer]
                     if not identity[0] and not identity[1]:
                         identity.extend([signed, title, value])
@@ -434,32 +437,65 @@ def search(store, name, county=None, caen=None, limit=20, offset=0, caen_version
                     "Authorized CAEN filters require its matching snapshot; specify caen_version when the revision matters."}
 
 
-def procurement(store, cui, since=None, until=None, limit=20, offset=0):
-    clauses, args = ["supplier_cui=?"], [cui]
+def procurement(store, cui=None, since=None, until=None, limit=20, offset=0, *,
+                buyer=None, supplier=None, title=None, min_value=None, max_value=None, currency=None):
+    if not 1 <= limit <= 200 or offset < 0:
+        raise ValueError("Use limit 1..200 and a nonnegative offset")
+    clauses, args = [], []
+    if cui is not None:
+        args.append(cui)
     if since:
         clauses.append("signed_on>=?")
         args.append(day(since))
     if until:
         clauses.append("signed_on<=?")
         args.append(day(until))
+    if since and until and day(since) > day(until):
+        raise ValueError("Invalid date interval")
+    for field, term in (("buyer", buyer), ("supplier", supplier), ("title", title)):
+        if term:
+            clauses.append(f"instr(fold({field}),?)>0")
+            args.append(fold(term))
+    if min_value is not None and max_value is not None and Decimal(_money(min_value)) > Decimal(_money(max_value)):
+        raise ValueError("Minimum value exceeds maximum")
+    if min_value is not None or max_value is not None:
+        currency = currency or "RON"
+        for op, val in ((">=", min_value), ("<=", max_value)):
+            if val is not None:
+                clauses.append(f"decimal_cmp(value,?) {op} 0")
+                args.append(_money(val))
+    if currency:
+        clauses.append("currency=?")
+        args.append(currency.upper())
     with store.connect() as db:
-        # Repeated exports of the same record should not inflate totals.
+        db.create_function("fold", 1, fold)
+        db.create_function("decimal_cmp", 2, lambda a, b: int(Decimal(a).compare(Decimal(b))))
+        # Restrict by supplier before ranking, but apply field filters to the latest revision only.
         query = """with ranked as (select c.*,d.published_on,
-            row_number() over(partition by record_id,supplier_cui order by d.published_on desc,d.imported_at desc) rank
-            from contracts c join datasets d on d.id=c.dataset_id)
-            select * from ranked where rank=1 and """ + " and ".join(clauses)
-        totals, total = {}, 0
-        for row in db.execute(query, args):
-            currency = row["currency"]
-            totals[currency] = totals.get(currency, Decimal(0)) + Decimal(row["value"])
+            row_number() over(partition by record_id,supplier_cui order by d.published_on desc,d.imported_at desc,d.id) rank
+            from contracts c join datasets d on d.id=c.dataset_id"""
+        if cui is not None:
+            query += " where c.supplier_cui=?"
+        query += ") select * from ranked where rank=1"
+        if clauses:
+            query += " and " + " and ".join(clauses)
+        totals, total, rows = {}, 0, []
+        digest = hashlib.sha256()
+        for row in db.execute(query + " order by signed_on desc,record_id desc", args):
+            unit = row["currency"]
+            totals[unit] = totals.get(unit, Decimal(0)) + Decimal(row["value"])
+            if cui is not None:
+                digest.update(json.dumps([row[k] for k in ("record_id", "title", "signed_on", "value", "currency")]).encode())
+            if offset <= total < offset + limit:
+                rows.append(dict(row))
+                rows[-1].pop("rank")
             total += 1
-        rows = [dict(r) for r in db.execute(query + " order by signed_on desc,record_id desc limit ? offset ?",
-                                          (*args, limit, offset))]
-    for row in rows:
-        row.pop("rank", None)
-    return {"cui": cui, "status": "available" if manifests(store, "procurement") else "not_loaded",
+    loaded = manifests(store, "procurement")
+    return {"cui": cui, "status": "available" if loaded else "not_loaded",
             "total": total, "value_by_currency": {k: str(v) for k, v in totals.items()},
-            "contracts": rows, "offset": offset, "datasets": manifests(store, "procurement"),
+            "contracts": rows, "offset": offset, "datasets": loaded,
+            "next_offset": offset + limit if offset + limit < total else None,
+            "records_sha256": digest.hexdigest() if cui is not None and loaded else None,
             "note": "Totals cover imported records only. No matches does not prove the company has no public contracts. "
                     "Joint bids without a single valid supplier CUI are excluded; contract values are not payments."}
 

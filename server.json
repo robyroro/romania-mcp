@@ -2,17 +2,17 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.robyroro/romania-mcp",
   "title": "Romania",
-  "description": "Romanian company reports, ONRC search, public contracts, VAT checks and local monitoring",
+  "description": "Romanian company reports, industry analysis, ONRC, public contracts, VAT and local monitoring",
   "repository": {
     "url": "https://github.com/robyroro/romania-mcp",
     "source": "github"
   },
-  "version": "0.4.0",
+  "version": "1.0.0",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "romania-mcp-server",
-      "version": "0.4.0",
+      "version": "1.0.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

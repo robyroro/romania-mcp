@@ -21,6 +21,14 @@ class Store:
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.executescript("""
+                create table if not exists financials (
+                    year integer not null, cui integer not null, caen text, revenue integer, net_result integer,
+                    employees integer, debts integer, equity integer, primary key(year,cui)) without rowid;
+                create index if not exists market_caen on financials(year,caen,revenue desc);
+                create index if not exists market_sales on financials(year,revenue desc,cui);
+                create table if not exists searches (
+                    name text primary key, criteria text not null, enabled integer not null, checked_at text,
+                    revision text, matches text not null, entrants text not null);
                 create table if not exists snapshots (
                     id integer primary key, cui integer not null, saved_at text not null, payload text not null);
                 create index if not exists snapshots_cui on snapshots(cui, id desc);
