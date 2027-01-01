@@ -1,0 +1,16 @@
+{
+  "name": "robyroro",
+  "description": "Romanian public data for Claude: companies, filings, court cases and public contracts.",
+  "owner": {
+    "name": "Robert Vind-Gardoș",
+    "url": "https://github.com/robyroro"
+  },
+  "plugins": [
+    {
+      "name": "romania-mcp",
+      "source": "./plugins/claude",
+      "description": "Research Romanian companies by CUI, compare financial results and find public contracts from local indexes and official sources.",
+      "category": "productivity"
+    }
+  ]
+}

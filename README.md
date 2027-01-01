@@ -38,7 +38,17 @@ Or add this to `claude_desktop_config.json`:
 
 If you installed the checkout with pip, use `"command": "romania-mcp-server"` and omit `args`. This runs your installed checkout instead of the published package. Cursor and other stdio MCP clients accept the same configuration.
 
-For Claude Code:
+### Claude Code and Cowork
+
+The plugin bundles the server with a skill for Romanian company checks. It needs `uv` on your PATH and Python 3.10 or newer. In Claude Code 2.1.275 or later:
+
+```text
+/plugin install romania-mcp --marketplace robyroro/romania-mcp
+```
+
+It also works in Cowork sessions that run on your computer. If the first start times out while packages download, reconnect `romania` from `/mcp`. See the [plugin README](plugins/claude/README.md) for what it runs and sends.
+
+To add only the server, after installing it with pip:
 
 ```sh
 claude mcp add romania -- romania-mcp-server
@@ -382,6 +392,13 @@ npx -y @anthropic-ai/mcpb pack build/mcpb romania-mcp.mcpb
 Tests use mocked source responses and temporary databases. They cover upstream outages, cache freshness, partial reports, identity ambiguity, imports, resumable jobs, CSV exports and monitoring. Network smoke checks run separately so an upstream outage does not make unit tests fail.
 
 To build the ChatGPT Desktop and Codex ZIP, run `python scripts/desktop_plugin.py --out build`. The repository marketplace uses the Codex compatibility manifest with longer timeouts for the first download and dataset imports. The ZIP uses portable root manifests. For a new release, run `python scripts/desktop_plugin.py --sync` after changing the project version, update the version in the setup example above, and commit both marketplace files before tagging. The publish workflow attaches the ZIP and the Claude Desktop extension to the same GitHub release.
+
+The Claude plugin in `plugins/claude` locks every package by hash, so it moves to a new version only after PyPI has it. Once the release is published, change the version in its `.claude-plugin/plugin.json` and both versions in its `pyproject.toml`, then refresh the lock and check it:
+
+```sh
+uv --no-config lock --project plugins/claude
+claude plugin validate plugins/claude --profile directory
+```
 
 ## License
 

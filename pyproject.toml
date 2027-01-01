@@ -33,7 +33,7 @@ romania-mcp-server = "romania_mcp.server:main"
 romania-mcp-data = "romania_mcp.cli:main"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/scripts", "/plugins/romania-mcp", "/.agents/plugins/marketplace.json", "/README.md", "/LICENSE", "/CHANGELOG.md", "/server.json", "/Dockerfile", "/compose.yaml", "/.dockerignore"]
+include = ["/src", "/tests", "/scripts", "/plugins/romania-mcp", "/plugins/claude", "/.claude-plugin/marketplace.json", "/.agents/plugins/marketplace.json", "/README.md", "/LICENSE", "/CHANGELOG.md", "/server.json", "/Dockerfile", "/compose.yaml", "/.dockerignore"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/romania_mcp"]

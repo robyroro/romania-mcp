@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Claude plugin and repository marketplace: install the server and the company research skill together in Claude Code or Cowork. Package versions and hashes are locked.
+
 ## 1.0.0
 
 - Find and compare companies by reported CAEN, turnover, profit, growth, county, registration date and employee count. Check industry totals, medians, percentiles and possible peers.
