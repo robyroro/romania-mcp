@@ -1,0 +1,5 @@
+[project]
+name = "romania-mcp-plugin"
+version = "1.0.0"
+requires-python = ">=3.10"
+dependencies = ["romania-mcp-server==1.0.0"]

@@ -1,0 +1,17 @@
+{
+  "name": "romania-mcp",
+  "displayName": "România MCP",
+  "version": "1.0.0",
+  "description": "Research Romanian companies by CUI, compare financial results and find public contracts from local indexes and official sources.",
+  "author": {
+    "name": "Robert Vind-Gardoș",
+    "url": "https://github.com/robyroro"
+  },
+  "homepage": "https://github.com/robyroro/romania-mcp",
+  "repository": "https://github.com/robyroro/romania-mcp",
+  "license": "MIT",
+  "keywords": ["romania", "anaf", "onrc", "caen", "seap", "companies", "financial statements"],
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://github.com/robyroro/romania-mcp#readme",
+  "supportUrl": "https://github.com/robyroro/romania-mcp/issues"
+}
